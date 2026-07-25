@@ -1,0 +1,9 @@
+# Opportunity Radar settings
+
+# How often to check for new opportunities, in hours.
+check_interval_hours: 3
+
+# Which scrapers are active. Add a name here once you've built the
+# corresponding scraper class and registered it in main.py's SCRAPER_REGISTRY.
+active_sources:
+  - devpost
