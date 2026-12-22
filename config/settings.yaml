@@ -4,6 +4,7 @@
 check_interval_hours: 3
 
 # Which scrapers are active. Add a name here once you've built the
-# corresponding scraper class and registered it in main.py's SCRAPER_REGISTRY.
+# corresponding scraper class and registered it in the pipeline registry.
 active_sources:
   - devpost
+  - mlh

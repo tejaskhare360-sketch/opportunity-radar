@@ -1,92 +1,97 @@
 # Opportunity Radar
 
-Local-first desktop app that checks opportunity sites (hackathons, internships,
-jobs, scholarships) on a schedule, stores new listings in SQLite, and fires a
-desktop notification when something new shows up. No cloud, no paid services.
-
-## Status: small prototype (V1, single source)
-
-Right now it has one working scraper (**Devpost**) wired through the full
-pipeline: fetch → dedupe → store → notify. The architecture is built so
-adding more sources later is just "write one more scraper class."
+Opportunity Radar collects opportunities from Devpost, deduplicates them, and stores them locally. The backend foundation adds a FastAPI interface, bookmarks, and persistent scraping job history. The original CLI still supports desktop notifications and interval checks.
 
 ## Setup
 
+Use Python 3.10 or newer.
+
 ```bash
-cd opportunity-radar
-python3 -m venv venv
-source venv/bin/activate        # macOS/Linux
-pip install -r requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-## Run once
+## Run
+
+### Web dashboard
+
+Start FastAPI in one terminal and Vite in another.
+
+```bash
+# From the repository root, with the Python environment activated
+uvicorn backend.app.main:app --reload
+```
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the Vite URL shown in the terminal. Vite forwards `/api` requests to FastAPI on port 8000. For a separate API origin, set `VITE_API_BASE_URL` to that origin when building. A same-origin deployment can serve `frontend/dist` and forward `/api` to FastAPI.
+
+Build the dashboard with `npm run build` inside `frontend`.
+
+### Python CLI
+
+Start the API from the repository root.
+
+```bash
+uvicorn backend.app.main:app --reload
+```
+
+Open the API documentation at http://127.0.0.1:8000/docs.
+
+The CLI remains available.
 
 ```bash
 python main.py
-```
-
-First run: fetches open hackathons from Devpost, saves them all as "new"
-(since the DB is empty), and fires a notification for each.
-
-Run it again immediately -- you should see `0 new`, since everything from
-the first run is now in `data/opportunities.db`.
-
-## Run continuously (checks every N hours)
-
-Interval is set in `config/settings.yaml` (`check_interval_hours`, default 3):
-
-```bash
 python main.py --loop
 ```
 
-Leave this running in a terminal, or set it up as a background/login item
-later (launchd on macOS, Task Scheduler on Windows).
+Both entry points use `config/settings.yaml` for active sources. The CLI loop uses `check_interval_hours`. Only the CLI sends desktop notifications.
 
-## Run tests
+## API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/health` | Application readiness |
+| GET | `/api/opportunities` | List opportunities with optional `source`, `saved`, `search`, `limit`, and `offset` parameters |
+| GET | `/api/opportunities/{id}` | Read an opportunity |
+| PATCH | `/api/opportunities/{id}` | Set a bookmark with `{"saved": true}` or `{"saved": false}` |
+| POST | `/api/refresh` | Start a refresh using configured sources and return the queued job |
+| GET | `/api/jobs` | List jobs with optional `limit` and `offset` |
+| GET | `/api/jobs/{id}` | Read status, timestamps, counts, and errors |
+
+Refresh execution currently uses a FastAPI background task. Job history is persistent, but execution is not resumed after a process interruption. A separate worker and scheduled API refreshes are planned for a later phase.
+
+## Storage and migration
+
+The default database is `data/opportunities.db`. Set `RADAR_DATABASE_URL` to use a different SQLAlchemy database URL. PostgreSQL can use the same repository and pipeline interfaces once its driver and deployment migration process are configured.
+
+On first startup the SQLite migration adds IDs and bookmark state to the legacy table, preserves existing keys and timestamps, and creates the jobs table. Back up the database before upgrading. IDs are deterministic UUIDs derived from the existing deduplication keys. Bookmarks currently represent one shared local state.
+
+SQLAlchemy Core handles database operations. The pipeline depends on repository interfaces, so changing the database implementation does not require rewriting scraping or deduplication. Inserts rely on the unique deduplication key to prevent duplicate records during concurrent runs.
+
+## Project structure
+
+- `backend/app/` contains the API, shared configuration, and scraping pipeline.
+- `core/` contains domain models, repository interfaces, database schema and migration, storage, deduplication, and desktop notifications.
+- `scrapers/` contains the source interface and Devpost implementation.
+- `main.py` provides the original CLI.
+- `tests/` covers parsing, migration, persistence, pipeline, CLI, and API behavior.
+
+Devpost uses an unofficial endpoint that may change. Fetch failures are recorded on the job. A source failure does not prevent other configured sources from running.
+
+## Tests
 
 ```bash
-pytest
+python -m pytest
 ```
 
-Tests use a saved sample API response, not a live network call, so they
-stay fast and don't break just because Devpost is temporarily down.
+Tests use temporary databases and mocked source responses. They do not require a live Devpost connection.
 
-## Project layout
+## Scope
 
-```
-opportunity-radar/
-├── config/settings.yaml   # active sources + check interval
-├── scrapers/
-│   ├── base.py             # interface every scraper implements
-│   └── devpost.py          # first working source
-├── core/
-│   ├── models.py            # Opportunity dataclass (shared shape)
-│   ├── storage.py            # SQLite read/write
-│   ├── deduplicator.py        # "which of these are new?"
-│   └── notifier.py             # desktop notification (plyer, with fallback)
-├── data/opportunities.db  # created on first run
-├── tests/
-└── main.py                # orchestrator: wires it all together
-```
-
-## Adding a new source (e.g. Unstop)
-
-1. Create `scrapers/unstop.py`, subclass `BaseScraper`, implement
-   `fetch_opportunities()` returning a list of `Opportunity` objects.
-2. Import it in `main.py` and add one line to `SCRAPER_REGISTRY`.
-3. Add `unstop` to `active_sources` in `config/settings.yaml`.
-
-Nothing else needs to change -- storage, dedup, and notifications are
-already source-agnostic.
-
-## Known limitations (by design, for now)
-
-- Devpost's JSON endpoint is public but **unofficial** -- it's what their
-  own search page calls, not a documented API. If it silently starts
-  returning 0 results, that's the first thing to check (see comment at
-  the top of `scrapers/devpost.py` for how to find the current endpoint).
-- No AI filtering, resume matching, Telegram/email notifications, or UI
-  yet -- these are the planned V2 features and slot in as new pipeline
-  stages without touching the scrapers.
-- Sequential scraping only (no async) -- fine at this scale, worth
-  revisiting once you have 5+ sources.
+The frontend, a dedicated worker, AI matching, resume analysis, and advanced recommendations are outside this phase.

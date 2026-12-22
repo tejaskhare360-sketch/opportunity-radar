@@ -1,5 +1,20 @@
+# Python
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
 .DS_Store
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local database and backups
 data/*.db
+data/*.db-*
+data/backups/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
