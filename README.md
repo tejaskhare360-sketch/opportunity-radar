@@ -141,8 +141,8 @@ The frontend, a dedicated worker, AI matching, resume analysis, and advanced rec
 ## Screenshots
 
 ### Dashboard
-![dashboard](docs/images/dashboard.png)
+![Dashboard](docs/images/dashboard.png)
 
 ### Bookmarks
-![bookmark](docs/images/bookmark-dataset.png)
+![Bookmark](docs/images/bookmark.png)
 >>>>>>> 1c04eb7 (Add README screenshots)
